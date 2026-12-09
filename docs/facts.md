@@ -9,6 +9,7 @@
 |---|---|
 | `facts/forwarding.md` | compile.dll 转发层、游戏侧契约（extern / stub / IAT / manifest / Nim 字符串 / 清空语义） |
 | `facts/ref-compiler.md` | 原版编译器 `compile_real.dll` 自己的行为：源码接受/诊断、产物体量与编码、布局与绑定、运行期不可复现 |
+| `facts/ref-x86-backend.md` | 原版 x86-64 后端编码器静态逆向：`x8664_intrinsic` → `assemble` 的 opcode 表、操作数记录格式、REX/ModRM/立即数规则 |
 | `facts/corpus-host.md` | 语料与判据、差分宿主、simctl、M1.5 探针（tick 全等、reset / seed、回退、判据入口） |
 | `facts/semantics.md` | 语言与 lowering 语义档案（U-L1…U-L14、位宽 / 掩码 / zext、内建、捕获 / 闭包、泛型、数组、enum、插值、`Str`、`random`） |
 | `facts/build-assemble.md` | 构建与 LLVM（版本 / 导入库）、装配器与产物确定性（stub 槽、entry、reloc、`.bss`、可复现） |
