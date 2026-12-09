@@ -23,7 +23,7 @@ print(f"Symbol table: offset=0x{symtab_off:X}, entries={num_syms}")
 
 strtab_off = symtab_off + num_syms * 18
 strtab_len = struct.unpack_from("<I", data, strtab_off)[0]
-strtab = data[strtab_off + 4 : strtab_off + strtab_len]
+strtab = data[strtab_off:strtab_off + strtab_len]
 print(f"String table: offset=0x{strtab_off:X}, len={strtab_len}")
 
 def get_name(name_bytes, off):

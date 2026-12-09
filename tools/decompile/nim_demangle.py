@@ -36,7 +36,7 @@ coff = e_lfanew + 4
 symtab_off, num_syms = struct.unpack_from("<II", data, coff + 8)
 strtab_off = symtab_off + num_syms * 18
 strtab_len = struct.unpack_from("<I", data, strtab_off)[0]
-strtab = data[strtab_off + 4 : strtab_off + strtab_len]
+strtab = data[strtab_off:strtab_off + strtab_len]
 
 modules_raw = set()
 for m in re.finditer(rb"[\x00-\x7f]+", strtab):
