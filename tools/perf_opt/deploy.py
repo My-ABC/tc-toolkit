@@ -7,7 +7,7 @@ import shutil
 import sys
 
 from libs.tc_common import game_dir, game_dll
-from tools.perf_opt.config import HOOK, ensure_opt_ini
+from tools.perf_opt.config import HOOK, ensure_opt_ini, llvm_dll
 
 
 def game_paths():
@@ -68,6 +68,7 @@ def deploy():
             print(f"❌ 复制失败：{exc}", file=sys.stderr)
             return 1
         print(f"✅ 已更新 {target}（{target.stat().st_size} B）")
+        deploy_llvm_dll()
         return 0
     try:
         shutil.move(target, real)
@@ -84,9 +85,31 @@ def deploy():
         print(f"❌ 复制失败（已还原原 DLL）：{exc}", file=sys.stderr)
         return 1
     print("✅ work/compile_hook.dll → compile.dll")
+    deploy_llvm_dll()
     print("\n部署完成。现在启动游戏、切换或编辑一次电路，")
     print("源码会写到 work/hook/hook_src_NNN.si，产物写到 work/hook/hook_out_NNN.bin。")
     return 0
+
+
+def deploy_llvm_dll():
+    """把 LLVM-C.dll 拷进游戏目录（与 compile.dll 同目录，加载时才找得到）。
+
+    找不到源文件只警告不阻断：游戏目录里可能已有一份，缺了运行期才会炸。
+    """
+    src = llvm_dll()
+    if not src:
+        print("⚠️ 没找到 LLVM-C.dll（simplexc/build/ 与 .deps/llvm/bin/ 都没有）—— "
+              "若游戏目录里也没有，加载 compile.dll 会失败", file=sys.stderr)
+        return
+    dst = game_dir() / "LLVM-C.dll"
+    try:
+        if dst.exists() and os.path.getsize(dst) == os.path.getsize(src):
+            return
+        shutil.copy2(src, dst)
+    except OSError as exc:
+        print(f"⚠️ LLVM-C.dll 拷贝失败（{exc}）—— 手动拷 {src} 到 {dst}", file=sys.stderr)
+        return
+    print(f"✅ LLVM-C.dll → {dst}")
 
 
 def restore():

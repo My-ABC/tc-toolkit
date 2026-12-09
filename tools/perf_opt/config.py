@@ -8,6 +8,21 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HOOK = os.path.join(ROOT, "simplexc", "build", "compile_hook.dll")
 
+# 转发层链接了 LLVM-C，部署时必须把 DLL 一起放进游戏目录（见 tools/perf_opt/build.py 的警告）。
+# `build/` 那份是 CMake 从 `.deps` 拷过来的；`.deps` 是 fetch_llvm.py 的原件，两处都认。
+LLVM_DLL_CANDIDATES = (
+    os.path.join(ROOT, "simplexc", "build", "LLVM-C.dll"),
+    os.path.join(ROOT, "simplexc", ".deps", "llvm", "bin", "LLVM-C.dll"),
+)
+
+
+def llvm_dll() -> str | None:
+    """找到可部署的 LLVM-C.dll；找不到返回 None。"""
+    for path in LLVM_DLL_CANDIDATES:
+        if os.path.exists(path):
+            return path
+    return None
+
 
 def ensure_opt_ini() -> None:
     """补一份 `opt.ini` 模板。

@@ -17,10 +17,46 @@
 #include "processor.h"
 
 static char rewrite_mode[32];
+static char python_exe[MAX_PATH];
+
+/* 改写子进程的启动器。`PY_EXE`（C:\Windows\py.exe）只是第一候选：Python 从
+ * pythoncore / 商店版装的话 py.exe 在 `%LOCALAPPDATA%\Microsoft\WindowsApps\`，
+ * C:\Windows 下根本没有。解析顺序：
+ *   ① `opt.ini` 的 `[opt] python =`（显式指定，最优先）
+ *   ② PY_EXE 存在就用它
+ *   ③ WindowsApps 下的 py.exe 存在就用它
+ *   ④ 裸 `python` —— CreateProcess 会按 PATH 自己找
+ * 结果缓存在 python_exe：init 每次编译都跑，解析只做一次。 */
+static void resolve_python(void) {
+    if (python_exe[0]) return;
+    char cfg[300];
+    if (forward_config_get("python", cfg, sizeof cfg) && cfg[0]) {
+        lstrcpynA(python_exe, cfg, (int)sizeof python_exe);
+        return;
+    }
+    if (GetFileAttributesA(PY_EXE) != INVALID_FILE_ATTRIBUTES) {
+        lstrcpynA(python_exe, PY_EXE, (int)sizeof python_exe);
+        return;
+    }
+    /* cand 比 MAX_PATH 大一截：local 本身可占满 MAX_PATH，拼上后缀必然放不下 ——
+       这里只做存在性检查，放不下就当作不存在（lstrcpynA 进 python_exe 时自然截断）。 */
+    char local[MAX_PATH], cand[MAX_PATH + 64];
+    DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", local, (DWORD)sizeof local);
+    if (n && n < sizeof local) {
+        snprintf(cand, sizeof cand, "%s%cMicrosoft%cWindowsApps%cpy.exe",
+                 local, SEP, SEP, SEP);
+        if (GetFileAttributesA(cand) != INVALID_FILE_ATTRIBUTES) {
+            lstrcpynA(python_exe, cand, (int)sizeof python_exe);
+            return;
+        }
+    }
+    lstrcpynA(python_exe, "python", (int)sizeof python_exe);
+}
 
 /* 长度按 `rewrite_mode` 截断：进来的是 `opt.ini` 里人写的串，长度不受我们控制。 */
 static void rewrite_init(const char *mode) {
     lstrcpynA(rewrite_mode, mode, (int)sizeof rewrite_mode);
+    resolve_python();
 }
 
 /* 把产物交给外部改写器走一趟，成功则**就地**写回原缓冲区。
@@ -51,11 +87,11 @@ static void rewrite_process(void* buf, long long len, LONG seq, void* out) {
        只被判定一次** —— 与 impl 行的 `rewrite=` 同源。 */
     if (rewrite_mode[0])
         sprintf(cmd, "\"%s\" \"%s\" --in \"%s\" --out \"%s\" --entry %llX --mode %s",
-                PY_EXE, script, raw, opt,
+                python_exe, script, raw, opt,
                 out ? *(long long*)((char*)out + 16) : 0LL, rewrite_mode);
     else
         sprintf(cmd, "\"%s\" \"%s\" --in \"%s\" --out \"%s\" --entry %llX",
-                PY_EXE, script, raw, opt,
+                python_exe, script, raw, opt,
                 out ? *(long long*)((char*)out + 16) : 0LL);
 
     /* 把子进程的输出/错误引到文件：游戏是 GUI 进程，标准句柄未必可用，
