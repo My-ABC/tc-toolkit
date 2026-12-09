@@ -37,3 +37,13 @@ rewrite = off
 ; rewrite = on
 ; rewrite = short
 ; rewrite = short_cse
+
+; python = 改写子进程的启动器（绝对路径；缺省自动探测：
+;   C:\Windows\py.exe → %LOCALAPPDATA%\Microsoft\WindowsApps\py.exe → PATH 上的 python）
+;   只有改写器 spawn 失败（hook.log 的 stage=spawn）时才需要显式指定。
+; python = C:\Users\admin\AppData\Local\Python\pythoncore-3.15-64\python.exe
+
+; overlay = 游戏窗口右上角的测试覆盖按钮（native/overlay/）。
+;   on  = 编译时顺手起一个线程，盖一个半透明 TEST 按钮在游戏客户区右上角；
+;         点击记 hook.log 的 `overlay` 事件（seq=000）。默认关。
+; overlay = on

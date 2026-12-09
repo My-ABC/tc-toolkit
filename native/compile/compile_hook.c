@@ -87,6 +87,7 @@
 #include "paths.h"                /* 壳自己那两个路径（proj / stdlib）*/
 #include "processor.h"            /* 编译后处理器接口 + 注册表里那一项的声明 */
 #include "backend.h"              /* 编译器后端接口：compile() 只认这张表，不认具体实现 */
+#include "overlay.h"              /* 游戏窗口覆盖层（opt.ini 的 overlay=on 才启用）*/
 
 /* 路径：三层优先级 —— `opt.ini` 的 `[opt] toolkit_root`（有且非空）> 编译期宏 > `"."`。
  *
@@ -355,6 +356,7 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved) {
 
 __declspec(dllexport) void* compile(void* out, void* src, int flags) {
     ensure_real();
+    overlay_maybe_start();       /* 幂等：overlay=on 时才起线程，默认关 */
         /* **一次调用取一个号**，src 与 out 共用 —— 这样 hook_src_NNN.si 与
        hook_out_NNN.bin 编号相同，一眼看出一对。早先的实现是在 dump 里各自
        取号，于是编号成了 src_001/out_002、src_003/out_004…，配对要看「-1」。 */
