@@ -200,12 +200,10 @@ XCHG/PUSHF/POPF 族、`164`=0xA4 MOVSB、`170`=0xAA STOSB、`175`=0xAF IMUL、
 
 - case 60 第二字节、case 74 的确切指令 —— 回 IDA 核对原始字节。
 - ~~`WORD4=65534` 记录的去向~~ → 已解：emit kind=1 里 `opcode==0xFFFE` 直接跳过。
-- ~~分支 `值−4` 语义~~ → 已解大半：emit 先把标签操作数换算成 `desc.byte32 + label_pos − insn_pos`，assemble 内部再减自身长度；`desc[opcode].byte@+32` 的确切含义（长度？加成？）待核。
-- 操作数类别枚举全表：`kind__OOZtypes_u7381`（id→kind）；已知 20/21 = 标签相关，6 = 立即数，4 = 累加器，1/2/3 = 位宽。
-- ~~`get_operand_values` 内部~~ → 已解：值 tag 1/0x10/0x14/0x16/0x17 五种分派；
-  剩余：值 tag 全集（`e__OOZtypes_u691` 解析出的对象还有哪些首字节值）、
-  0x14 分支里指令记录 `a2+i` 属性字节的写入方（谁在生成指令记录时填它）。
-- `current_target+200` 描述符表每条目的完整布局（不止 +32 那个字节）；+88..+176 各表的填充处（疑 `targets/x86_64` initialize）。
+- ~~分支 `值−4` 语义~~ → 已解：emit 侧算 `desc.byte32 + label_pos − insn_pos`（desc = TM_424 表项，byte32 = 基址加成）；assemble 内部再减自身长度。
+- ~~操作数类别枚举~~ → 已解：kind = 值对象 byte0，全集 0–0x1A（见下方「操作数模型」节）。
+- ~~`get_operand_values` 内部~~ → 已解：五种分派全记录；剩余：0x14 分支属性字节的写入方（指令记录 +28 起，ISel 侧生成）。
+- ~~`current_target+200` 描述符表~~ → 已解：即 TM_424，126×0x60B 变体记录（见上方专节）；+88..+176 = 12 槽表，+184 = assemble 指针。
 - `assemble` 的 `a4` 参数语义未明（emit 调用点只传了 opcode + operand_values seq）。
 - `x8664_intrinsic` 的 `HIDWORD` 标志位（0x100/0x200/0x300 系）逐位含义待整理。
 - record kind 枚举全表（0–9 中除 1/2/7 外的含义）。
@@ -259,8 +257,119 @@ XCHG/PUSHF/POPF 族、`164`=0xA4 MOVSB、`170`=0xAA STOSB、`175`=0xAF IMUL、
 - `work/opcodes_full.tsv` — 126 行全字段（rec/slot/var/va/flags/blobA/lambda/hash/i1/i2/kind/mnemonic/i4/blobB）
 - DLL：`compile_real.dll`（`tc_common.game_real_dll()`）
 
+## 操作数模型 + emit 主流程（IDA F5 已核，2026-12 补）
+
+### packed operand ref → 80B 值对象：`e__OOZtypes_u691` @ `0x2FDD48140`
+
+入参 a1 是 u32 操作数引用，两种形态：
+
+- `a1 >= 0`：索引**全局操作数池** `qword_2FDE354F8`（.bss 指针），记录 **80B/条**，
+  直接 eqcopy 到输出。池子由上游（`add_instruction`/ISel）填充。
+- `a1 < 0`：内联立即数，`HIBYTE(a1) & 0x7F` = kind，只出现 3 种：
+  - kind 1：`+8`=a1 低 16 位、`+16`=bits__u8(HIWORD) → 立即整数
+  - kind 19：`+8`=bits(byte0)、`+16`=v4>>8 → 位段值
+  - kind 20：`+8`=byte0、`+10`=byte2(v4)、`+12`=1、`+16`=0、`+24`=0 → 小结构立即数
+  - 其它 → assert（`TM__jTv9…_151`）
+
+### kind 判定：`kind__OOZtypes_u7381` @ `0x2FDD48290`
+
+把同一 packed ref 物化成 80B 记录后**返回记录首字节 = kind**；
+switch 覆盖 **0–0x1A 共 27 种**，case 2/3/4/5/0xE/0x10/0x18 只是额外做嵌套字段
+析构（deallocShared/eqdestroy/alignedDealloc），返回值都是 kind 本身。
+即 **operand kind = 值对象 byte0**。
+
+### operand kind → operand_values：`get_operand_values__emit_u25` @ `0x2FDD9E340`
+
+清空 `operand_values`（@ `0x2FDE358D0`），遍历指令记录的 operand ID（u32×4，
+v3=0..3 共 **4 个操作数槽**），按值对象 kind 分派产出 `{tag,value}` 条目：
+
+| 操作数 kind | 产出 | 含义 |
+|---|---|---|
+| 1 | `{tag=6, rec.qword@8}` | 立即数 |
+| 0x10 | `{tag=6, rec.qword@8 − *a1}` | **PC 相对**（减当前指令位置；a1 指向位置 qword） |
+| 0x14 | `{LOBYTE=属性字节(from a2[24*i+24]), BYTE1=kind, qword=表项}` | 配对/选择操作数：class=值对象 byte8，index=word5，查 `current_target` 的 `[+2*class+11]` 槽（+88 起每 16B 一个，指向 24B 项表） |
+| 0x16 | `{tag=7, byte}` | current_target **+176** 槽表（24B 项）的 `+24` 字节 |
+| 0x17 | `{tag=8, qword}` | current_target **+160** 槽表（24B 项）的 `+24` qword |
+| 其它 | 只 assert `emit.nim(120,7)`（opcode/kind dump），不产条目 | |
+
+`a2` 参数 = 指令记录 `+28` 起的操作数属性字节数组（emit 传 `a3+28`）。
+
+### emit 指令记录布局 + `emit_instruction__emit_u83` @ `0x2FDD9EB80`
+
+记录 a3：
+
+| off | 字段 |
+|---|---|
+| +0 | byte 类别：1=真指令，2=标签定义，7=附加 target 尾部数据；0/3/4/5/6/8/9 直接跳过 |
+| +8 | u16 opcode（0xFFFE=哨兵跳过；即 ISel 记录的 WORD4） |
+| +12..+27 | 4×u32 operand ID（kind==21 者为标签引用） |
+| +24 | u32 标签 ID（类别 2 用） |
+| +28.. | 操作数属性字节 |
+
+类别 1 流程：
+1. 逐槽扫 4 个 operand ID，`kind==21` → 标签解析：
+   - `asm_label_offsets`(@`0x2FDE358E0`) 已含 → 算 `desc.byte32 + label_offset − insn_pos` 写回该槽（PC 相对）
+   - `awaiting_label_value`(@`0x2FDE35900`) 已含 → 登记等待
+   - 都没有 → 把 ID 加进 `awaiting_label_value`（newSeqPayload 128 项）
+   - （desc = `current_target+200` seq 按 opcode u16 索引的表项，`+32` 字节 = PC 相对基址加成）
+2. 全部处理完 → `get_operand_values` → 调 **`current_target+184` 的函数指针 = assemble**
+   （签名 `assemble(machine_code_buf, opcode_u16, operand_values)`，返回 bool；
+   失败 → assert "Assembler can not encode this instruction (perhaps immediate is out of range?)"）
+3. 记录尾部另有 kind==20 配对校验：operand 槽 3/4 同为 kind 20 且 word 字段相等 → 直接返回（配对指令去重）
+
+类别 2（标签定义）：`asm_label_offsets[label_id] = 当前位置`；若 `awaiting_label_value`
+有挂起记录（128B 步长），逐条取出指令副本、用 `desc.byte32 + pos − record@120` 重算
+操作数、重新 `get_operand_values`+`assemble` 到临时 buffer，再把机器码字节**补丁回**
+原指令在 machine_code 中的位置（`record@120`=位置、`@128`=操作数槽、`@124`=?），最后
+从 awaiting 表删除。即**前向引用两遍扫描**。
+
+类别 7：向 machine_code 追加 `current_target` 的两个 seq（+256/+264 → TM_425 len4、
++272/+280 → TM_426 len7）的数据（`add__aarch64…u3343`，疑似节/方向数据）。
+
+### current_target（x8664_windows_target @ `0x2FDDE12C0`）qword 槽位更新
+
+| qword idx | 字节 off | 内容 |
+|---|---|---|
+| 11–22 | +88..+176 | 12 槽表槽（每槽疑 {ptr,len} 或直接指 24B 项表；kind 0x14/0x16/0x17 消费） |
+| 23 | +184 | **assemble 函数指针** |
+| 25/26 | +200/+208 | seq{len=128 → TM_424} 指令编码表 |
+| 32/33 | +256/+264 | seq{len=4 → TM_425} |
+| 34/35 | +272/+280 | seq{len=7 → TM_426} |
+
+### `we__OOZtypes_u1748` @ `0x2FDD48A50`
+
+操作数→字符串（错误信息用）：a1≥0 返回操作数池记录 `+8`；a1<0 走 e__u691 解码 +
+`dollar__u1766` 格式化，断言含 "(index.eid and INTERNED_VALUE) == 0" —— 池记录里
+有 interned id/eid 字段。
+
+### 发射器原语（x86 assembler 模块，IDA F5 已核）
+
+输出 buffer 追加原语 = `add__pureZtimes_u2626` @ `0x2FDD05780`（seq[byte] 的 add）。
+以下函数签名统一 `(buf, 值/字段…, ctx…)`，ctx 是 Nim 环境参数透传：
+
+| 地址 | 符号 | 语义 |
+|---|---|---|
+| `0x2FDD32000` | `imm64__u2610` | u64 小端 8 字节 |
+| `0x2FDD32090` | `imm32__u2677` | u32 小端 4 字节 |
+| `0x2FDD32110` | `imm8__u2731` | 1 字节 |
+| `0x2FDD32120` | `imm16__u2712` | i16 小端 2 字节 |
+| `0x2FDD320E0` | `rex_prefix__u2566` | `0x40 \| w<<3 \| r<<2 \| x<<1 \| b`（纯返回值，不写 buffer） |
+| `0x2FDD32100` | `modrm__u2584` | `mod<<6 \| reg<<3 \| rm`（参数序 reg,rm,mod；**无边界检查**，调用方保证 0–7） |
+| `0x2FDD32150` | `sib__u2597` | `scale<<6 \| index<<3 \| base`（参数序 scale,index,base；同样无检查） |
+
+含义：寄存器号→3 位编码的映射不在这里，应该在操作数模型（`e__u691`/`kind__u7381`）
+或 TM_424 尾部寄存器名表。`rex_prefix`/`modrm`/`sib` 都不写 buffer、只返回字节值，
+由 `assemble`（`0x2FDD32160`，约 24KB）决定何时发射。
+
 ### 待办（本表方向）
 
-- blobA/blobB 约束记录流的完整语义（operand 匹配/编码模板）；i1/i2 是模板表下标还是编码参数。
-- hash 的算法/用途（疑 operand-form 签名，供 `e__u691`/`kind__u7381` 匹配）。
-- TM_424 之后的寄存器名表（r15b/r14d… 记录）与 `current_target` 其余 seq（TM_425 len=4、TM_426 len=7、TM_431 字符类表）的对应关系。
+- ~~operand 值 tag 全集~~ → 已解：1/0x10/0x14/0x16/0x17 五种分派，产出 tag 6/7/8
+  （见上表）；kind 枚举 = 值对象 byte0，全集 0–0x1A。
+- ~~`desc.byte32`~~ → 已解：PC 相对基址加成（`desc.byte32 + label_pos − insn_pos`）。
+- blobA/blobB 约束记录流的完整语义（operand 匹配/编码模板）；i1/i2/hash 用途 ——
+  关键在 `assemble`（`0x2FDD32160`）内部如何遍历 TM_424 变体。
+- 操作数池 `qword_2FDE354F8` 的写入方（`add_instruction__u34472`/`x8664_intrinsic`/
+  `backend_add_instruction` 链）—— 池记录 80B 布局、kind 各值的字段含义。
+- TM_424 之后的寄存器名表（r15b/r14d… 记录）与 TM_425/TM_426/TM_431 的对应关系；
+  current_target 12 槽表（+88..+176）的填充处与 24B 项布局。
+- kind==21 标签操作数的值对象布局（e__u691 case 未见 21 —— 21 只在池记录里？待核）。
