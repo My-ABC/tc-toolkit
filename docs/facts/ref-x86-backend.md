@@ -254,10 +254,10 @@ XCHG/PUSHF/POPF 族、`164`=0xA4 MOVSB、`170`=0xAA STOSB、`175`=0xAF IMUL、
 
 ### 工件
 
-- `work/decode_opcodes.py` — 解析器（PE 节表 + COFF 符号表 VA→名）
+- `tools/decompile/x86_encoding_table.py` — 解析器（PE 节表/ImageBase + COFF 符号表 VA→名；
+  输入 `compile_real.dll` + `work/symbols_compile_real.txt`）
 - `work/opcodes_full.tsv` — 126 行全字段（rec/slot/var/va/flags/blobA/lambda/hash/i1/i2/kind/mnemonic/i4/blobB）
-- `work/opcodes.tsv`、`work/parse_opcodes.py` — 早期 0xC0 步长全量 dump（含 lambda 定位）
-- DLL：`D:\steam\steamapps\common\Turing Complete\compile_real.dll`（WSL `/mnt/d/...`）
+- DLL：`compile_real.dll`（`tc_common.game_real_dll()`）
 
 ### 待办（本表方向）
 

@@ -11,6 +11,7 @@
 | `coff_symbols.py` | COFF 符号表 → 编译单元映射 | 游戏 exe → `work/compile_units.txt` + `functions_by_unit.tsv` |
 | `nm_from_coff.py` | COFF 符号表 → nm 格式符号 | 游戏 exe → `work/symbols_raw.txt` |
 | `pe_overlay.py` | PE 结构与 overlay dump | 游戏 exe → `work/overlay.bin` |
+| `x86_encoding_table.py` | `compile_real.dll` 的 x86 指令编码表（TM_424，126 条 0x60B 变体） | 游戏 dll + `work/symbols_compile_real.txt` → `work/opcodes_full.tsv` |
 | `extract_nim_strings.py` | 从 PE 提取 Nim 字面量 / 指针表 | 游戏 dll |
 | `organize_strings.py` | 整理 `work/exe_strings.txt` 分类去重 | 一次性：**会删输入** |
 

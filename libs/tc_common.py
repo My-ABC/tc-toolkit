@@ -125,6 +125,10 @@ def game_dll() -> pathlib.Path:
     return game_dir() / GAME_DLL_NAME
 
 
+def game_real_dll() -> pathlib.Path:
+    return game_dir() / GAME_REAL_DLL_NAME
+
+
 def game_version() -> str | None:
     """EXE 的 PE 版本资源里的 FileVersion；读不到返回 None。绝不抛异常。
 
