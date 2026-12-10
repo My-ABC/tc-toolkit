@@ -336,6 +336,40 @@ v3=0..3 共 **4 个操作数槽**），按值对象 kind 分派产出 `{tag,valu
 | 32/33 | +256/+264 | seq{len=4 → TM_425} |
 | 34/35 | +272/+280 | seq{len=7 → TM_426} |
 
+## `assemble` 本体（IDA F5 已核）—— 手写 76-case 编码器，**不走 TM_424**
+
+`assemble__assembler_u2738` @ `0x2FDD32160` 签名 `(buf, opcode_u8, &operand_values, a4)`。
+`a2` = opcode case **0–0x4B（76 个 case）**，与 `x8664_intrinsic` 的 WORD4 同空间。
+**函数体内无任何 TM_424/current_target 表访问**——纯逐字节发射，返回 bool。
+
+### operand_values 元素（本函数视角）
+
+- `a3` = seq `{len=*a3, data=a3[1]}`；元素 **32B**，操作数 i 的 (tag,value) 在
+  `data + 32i + {24,32}`（即元素内 tag@+16 附近、value@+24 附近，待按
+  `get_operand_values` 的 add 元素精确对齐）。
+- `tag==6` = 标量操作数；**value 低 3 位 = 寄存器号**，`value>7` → 该寄存器要 REX。
+- REX 内联计算：`(B | R<<2 | X<<1) | 0x48`（0x48=REX.W，B/R/X 来自三个操作数的 >7）。
+- 操作数个数 = `*a3`（1/2/≥3 分别读 op0/op0+1/op0+1+2）。
+
+### x86 编码特判（从 case 体直接读出）
+
+- `reg ∈ {4,12}`（rsp/r12）→ 必须发 **SIB**；`(reg & 0xF7)==5`（rbp/r13）→ mod=0 需 **disp8=0**
+- 立即数：`value+0x80000000)>>32` 非零 → 失败；`-128..0x7F` 走 imm8（ModRM `|0x40`），
+  否则 imm32（`|0x80` + `imm32__u2677`）
+- 固定 opcode 字节示例：case 0x17/0x18 = `REX,0xF7,modrm`（grp1：not/neg/mul/imul/div/idiv 系）；
+  0x44=`C3` ret；0x45=`F3 A4` rep movsb；0x46=`F3 AA` rep stosb；0x47=`FC` cld；
+  0x48=`FD` std；0x2F/0x41 = `E9` jmp rel32 系（`value−4` 修正可见）；
+  0x25–0x2E 一组 = `REX,0x0F,0x8x/0x9x,modrm`（jcc/setcc 族，第二字节 146–159）
+- ModRM mod 选择：reg-reg=`mod3`（`|0xC0`），mem+disp8=`|0x40`，mem+disp32=`|0x80`；
+  SIB 字节 `scale<<6|index<<3|base`（index=4 时另有处理）
+
+### TM_424 的真实角色（修正）
+
+不是 assemble 的查表依据，而是**后端 opcode 描述符表**：emit 按 WORD4 索引取
+`element+32` 的字节做 PC 相对基址（`desc.byte32`）。字段（kind/i4/hash/blobA/blobB/
+mnemonic/lambda）描述每个 opcode 的操作数形态签名——用途待确认（可能是另一条
+编码路径的规格、或仅元数据/调试）。**simplexc 编码语义 = 这 76 个 case 的转录**。
+
 ### `we__OOZtypes_u1748` @ `0x2FDD48A50`
 
 操作数→字符串（错误信息用）：a1≥0 返回操作数池记录 `+8`；a1<0 走 e__u691 解码 +
